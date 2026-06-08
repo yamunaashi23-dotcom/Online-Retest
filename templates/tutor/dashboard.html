@@ -1,0 +1,228 @@
+{% extends "dashboard_base.html" %}
+{% from "macros.html" import status_badge, type_badge %}
+{% block title %}Tutor Dashboard{% endblock %}
+{% block page_title %}Tutor Dashboard{% endblock %}
+
+{% block sidebar_nav %}
+{% if current_user.secondary_role == "subject_staff" or current_user.role == "subject_staff" %}
+<a href="{{ url_for('staff.dashboard') }}" class="nav-item"><span class="nav-icon">📚</span> Staff Dashboard</a>
+{% endif %}
+<a href="{{ url_for('tutor.dashboard') }}" class="nav-item active"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="{{ url_for('tutor.my_halls') }}" class="nav-item"><span class="nav-icon">🏛</span> My Halls</a>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Welcome, {{ current_user.name }}! 👨‍🏫</h2>
+    <p>Applications forwarded from subject staff for your review.</p>
+  </div>
+</div>
+
+<div style="padding:12px 16px;background:#e8f4fd;border-radius:10px;border-left:4px solid #1976d2;margin-bottom:18px;font-size:13px;color:#374151;">
+  <strong style="color:#1565c0;">📋 Approval Flow:</strong>
+  &nbsp; <strong>PRE:</strong> Staff ✅ → You → HOD (Final) &nbsp;|&nbsp;
+  <strong>LATE:</strong> Staff ✅ → You → Dept. Coordinator → HOD (Final)
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card blue"><div class="stat-icon">📋</div><div class="stat-info"><div class="stat-value">{{ stats.total }}</div><div class="stat-label">Total</div></div></div>
+  <div class="stat-card orange"><div class="stat-icon">⏳</div><div class="stat-info"><div class="stat-value">{{ stats.pending }}</div><div class="stat-label">Pending</div></div></div>
+  <div class="stat-card green"><div class="stat-icon">✅</div><div class="stat-info"><div class="stat-value">{{ stats.approved }}</div><div class="stat-label">Approved</div></div></div>
+  <div class="stat-card red"><div class="stat-icon">❌</div><div class="stat-info"><div class="stat-value">{{ stats.rejected }}</div><div class="stat-label">Rejected</div></div></div>
+</div>
+
+<!-- Filters -->
+<form method="GET" style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;align-items:flex-end;">
+  <div>
+    <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Year</label>
+    <select name="year" style="padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;">
+      <option value="">All Years</option>
+      {% for y in range(1,5) %}<option value="{{ y }}" {% if year_filter == y %}selected{% endif %}>Year {{ y }}</option>{% endfor %}
+    </select>
+  </div>
+  <div>
+    <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Section</label>
+    <select name="section" style="padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px;">
+      <option value="">All Sections</option>
+      {% for s in sections %}<option value="{{ s }}" {% if section_filter == s %}selected{% endif %}>Section {{ s }}</option>{% endfor %}
+    </select>
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm">🔍 Filter</button>
+  <a href="{{ url_for('tutor.dashboard') }}" class="btn btn-outline btn-sm">✕ Clear</a>
+</form>
+
+<!-- Class Absentees -->
+<div class="card mb-4" style="margin-bottom:24px;">
+  <div class="card-header">
+    <h3>🚫 My Class Absentees ({{ absence_records|length }})</h3>
+    {% if assigned_year and assigned_section %}
+    <span class="badge badge-info">Year {{ assigned_year }} / Section {{ assigned_section }}</span>
+    {% endif %}
+  </div>
+  {% if absence_records %}
+  <div class="table-wrapper">
+    <table>
+      <thead><tr><th>#</th><th>Subject</th><th>CIA</th><th>Semester</th><th>Students</th><th>Uploaded By</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for rec in absence_records %}
+        {% set students = rec.get_students() %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td><div class="fw-bold">{{ rec.subject.subject_name }}</div><div class="text-muted">{{ rec.subject.subject_code }}</div></td>
+          <td><span class="badge badge-primary">CIA {{ rec.cia_number }}</span></td>
+          <td>Sem {{ rec.semester or '-' }}</td>
+          <td>
+            <span class="badge badge-warning">{{ students|length }} students</span>
+            {% if students %}
+            <div style="font-size:11px;color:#6b7280;margin-top:4px;">
+              {% for s in students[:3] %}
+              <div>{{ s.reg_no or s.register_number or s.reg }} - {{ s.name or s.student_name }}</div>
+              {% endfor %}
+              {% if students|length > 3 %}<div style="font-weight:700;color:#1a237e;">+ {{ students|length - 3 }} more</div>{% endif %}
+            </div>
+            {% endif %}
+          </td>
+          <td style="font-size:12px;">{{ rec.uploader.name if rec.uploader else '-' }}</td>
+          <td style="font-size:12px;color:#6b7280;">{{ rec.uploaded_at.strftime('%d %b %Y') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:30px;"><p>No absentee lists for your assigned class yet.</p></div>
+  {% endif %}
+</div>
+
+<!-- Pending -->
+<div class="card mb-4" style="margin-bottom:24px;">
+  <div class="card-header">
+    <h3>⏳ Pending Applications ({{ pending|length }})</h3>
+    {% if pending %}<span class="badge badge-warning">Action Required</span>{% endif %}
+  </div>
+  {% if pending %}
+  <div class="table-wrapper">
+    <table>
+      <thead><tr><th>#</th><th>Student</th><th>Subject</th><th>CIA</th><th>CIA Date</th><th>Submitted</th><th>Reason</th><th>Type</th><th>Staff</th><th>Attachment</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for app in pending %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>
+            <div class="fw-bold">{{ app.student_name }}</div>
+            <div class="text-muted">{{ app.register_number }}</div>
+            {% if app.student_year or app.student_section %}
+            <div style="font-size:11px;color:#6b7280;">
+              {% if app.student_year %}Yr {{ app.student_year }}{% endif %}
+              {% if app.student_section %} Sec {{ app.student_section }}{% endif %}
+            </div>
+            {% endif %}
+          </td>
+          <td><div class="fw-bold" style="font-size:13px;">{{ app.subject.subject_name }}</div><div class="text-muted">Sem {{ app.semester }}</div></td>
+          <td><span class="badge badge-primary">CIA {{ app.cia_number }}</span></td>
+          <td style="font-size:12px;">{{ app.cia_date.strftime('%d %b %Y') }}</td>
+          <td style="font-size:12px;color:#6b7280;">{{ app.submitted_at.strftime('%d %b %Y') }}</td>
+          <td style="font-size:12px;">{{ app.reason_type.replace('_',' ').title() }}</td>
+          <td>{{ type_badge(app.submission_type) }}</td>
+          <td>{{ status_badge(app.staff_status) }}<div style="font-size:10px;color:#6b7280;margin-top:2px;">{{ app.staff.name if app.staff else '—' }}</div></td>
+          <td>{% if app.attachment_filename %}<a href="{{ url_for('user.view_attachment', app_id=app.id) }}" class="btn btn-outline btn-sm">📎 View</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+          <td><button onclick="openActionModal({{ app.id }}, '{{ app.student_name }}', '{{ app.submission_type }}')" class="btn btn-primary btn-sm">Review</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:40px;"><div class="icon">✅</div><h4>All Clear!</h4><p>No pending applications.</p></div>
+  {% endif %}
+</div>
+
+<!-- Reviewed -->
+<div class="card">
+  <div class="card-header">
+    <h3>📋 Reviewed ({{ reviewed|length }})</h3>
+    {% if reviewed %}
+    <div style="display:flex;gap:8px;">
+      <a href="{{ url_for('tutor.download_applications', fmt='excel') }}" class="btn btn-success btn-sm">📥 Excel</a>
+      <a href="{{ url_for('tutor.download_applications', fmt='pdf') }}" class="btn btn-danger btn-sm">📄 PDF</a>
+    </div>
+    {% endif %}
+  </div>
+  {% if reviewed %}
+  <div class="table-wrapper">
+    <table>
+      <thead><tr><th>#</th><th>Student</th><th>Subject</th><th>CIA</th><th>Type</th><th>My Decision</th><th>Final</th><th>Remark</th><th>Action Date</th><th>Retransmit</th></tr></thead>
+      <tbody>
+        {% for app in reviewed %}
+        <tr style="{% if app.final_status == 'rejected' %}background:#fff8f8;{% endif %}">
+          <td>{{ loop.index }}</td>
+          <td><div class="fw-bold">{{ app.student_name }}</div><div class="text-muted">{{ app.register_number }}</div></td>
+          <td style="font-size:13px;">{{ app.subject.subject_name }}</td>
+          <td><span class="badge badge-primary">CIA {{ app.cia_number }}</span></td>
+          <td>{{ type_badge(app.submission_type) }}</td>
+          <td>{{ status_badge(app.tutor_status) }}</td>
+          <td>{{ status_badge(app.final_status) }}</td>
+          <td style="font-size:12px;">{{ app.tutor_remark or '—' }}</td>
+          <td style="font-size:12px;color:#6b7280;">{{ app.tutor_action_time.strftime('%d %b %Y') if app.tutor_action_time else '—' }}</td>
+          <td>
+            {% if app.final_status == 'rejected' %}
+            <form method="POST" action="{{ url_for('tutor.retransmit', app_id=app.id) }}"
+                  onsubmit="return confirm('Retransmit Application #{{ app.id }}? It will restart from the rejected stage.');">
+              <button type="submit" class="btn btn-warning btn-sm">🔄 Retransmit</button>
+            </form>
+            {% if app.retransmit_count %}
+            <div style="font-size:10px;color:#92400e;margin-top:3px;">×{{ app.retransmit_count }} sent</div>
+            {% endif %}
+            {% else %}<span style="color:#d1d5db;font-size:12px;">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:30px;"><p>No reviewed applications yet.</p></div>
+  {% endif %}
+</div>
+
+<!-- Review Modal -->
+<div class="modal-overlay" id="actionModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Review Application</h3>
+      <span class="modal-close" onclick="closeModal('actionModal')">✕</span>
+    </div>
+    <p style="color:#6b7280;font-size:14px;margin-bottom:8px;">Student: <strong id="modalStudentName"></strong></p>
+    <p style="font-size:13px;margin-bottom:16px;" id="modalFlowNote"></p>
+    <form method="POST" id="actionForm">
+      <div class="form-group">
+        <label class="form-label">Remark / Comments</label>
+        <textarea name="remark" class="form-control" rows="3" placeholder="Add your remark..."></textarea>
+      </div>
+      <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:20px;">
+        <button type="button" onclick="closeModal('actionModal')" class="btn btn-outline">Cancel</button>
+        <button type="submit" name="action" value="reject" class="btn btn-danger">❌ Reject</button>
+        <button type="submit" name="action" value="approve" class="btn btn-success" id="approveLabel">✅ Forward</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openActionModal(appId, studentName, submissionType) {
+  document.getElementById('modalStudentName').textContent = studentName;
+  document.getElementById('actionForm').action = `/tutor/action/${appId}`;
+  if (submissionType === 'pre') {
+    document.getElementById('modalFlowNote').innerHTML = '📘 <strong>PRE</strong>: Approving forwards to <strong>HOD</strong>.';
+    document.getElementById('approveLabel').textContent = '✅ Forward → HOD';
+  } else {
+    document.getElementById('modalFlowNote').innerHTML = '📙 <strong>LATE</strong>: Approving forwards to <strong>Coordinator</strong>, then HOD.';
+    document.getElementById('approveLabel').textContent = '✅ Forward → Coordinator';
+  }
+  openModal('actionModal');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,159 @@
+{% extends "dashboard_base.html" %}
+{% block title %}Hall {{ hall_number }} Absentees{% endblock %}
+{% block page_title %}Hall Absentee Entry{% endblock %}
+
+{% block sidebar_nav %}
+<span class="nav-section-label">Navigation</span>
+{% if current_user.role == 'admin' or current_user.secondary_role == 'admin' %}
+<a href="{{ url_for('admin.dashboard') }}" class="nav-item"><span class="nav-icon">📊</span> Admin Dashboard</a>
+<a href="{{ url_for('admin.manage_students') }}" class="nav-item"><span class="nav-icon">🎓</span> Students</a>
+<a href="{{ url_for('admin.seating_allotment') }}" class="nav-item"><span class="nav-icon">🪑</span> Seating Allotment</a>
+<a href="{{ url_for('admin.view_attendance') }}" class="nav-item"><span class="nav-icon">✅</span> Attendance Overview</a>
+{% elif current_user.role == 'tutor' or current_user.secondary_role == 'tutor' %}
+<a href="{{ url_for('tutor.dashboard') }}" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="{{ url_for('admin.my_halls') }}" class="nav-item"><span class="nav-icon">🏛</span> All Halls</a>
+{% elif current_user.role == 'subject_staff' or current_user.secondary_role == 'subject_staff' %}
+<a href="{{ url_for('staff.dashboard') }}" class="nav-item"><span class="nav-icon">🏠</span> Dashboard</a>
+<a href="{{ url_for('admin.my_halls') }}" class="nav-item"><span class="nav-icon">🏛</span> All Halls</a>
+{% else %}
+<a href="{{ url_for('admin.my_halls') }}" class="nav-item"><span class="nav-icon">🏛</span> All Halls</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h2>Hall {{ hall_number }}</h2>
+    <p>Tick only absent students. All unmarked allotted students will be saved as present.</p>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <span class="badge badge-primary">{{ planned_count }} allotted</span>
+    <a href="javascript:history.back()" class="btn btn-outline btn-sm">Back</a>
+  </div>
+</div>
+
+<div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+  <div class="stat-card blue" style="min-width:180px;margin:0;">
+    <div class="stat-info"><div class="stat-value" id="totalCount">{{ student_rows|length }}</div><div class="stat-label">Allotted</div></div>
+  </div>
+  <div class="stat-card green" style="min-width:180px;margin:0;">
+    <div class="stat-info"><div class="stat-value" id="presentCount">0</div><div class="stat-label">Present</div></div>
+  </div>
+  <div class="stat-card red" style="min-width:180px;margin:0;">
+    <div class="stat-info"><div class="stat-value" id="absentCount">0</div><div class="stat-label">Absent</div></div>
+  </div>
+</div>
+
+{% if student_rows %}
+<form method="POST" action="{{ url_for('admin.submit_attendance', hall_number=hall_number) }}" id="attendanceForm">
+  <div class="card">
+    <div class="card-header">
+      <h3>Allotted Students</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="studentSearch" class="form-control" style="width:260px;padding:7px 10px;font-size:12px;" placeholder="Search register number or name" oninput="filterRows()">
+        <button type="button" onclick="clearAbsentees()" class="btn btn-outline btn-sm">Clear Absentees</button>
+      </div>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:60px;">#</th>
+            <th>Register Number</th>
+            <th>Student Name</th>
+            <th style="width:140px;">Year</th>
+            <th style="width:140px;">Section</th>
+            <th style="width:140px;text-align:center;">Absent</th>
+          </tr>
+        </thead>
+        <tbody id="studentRows">
+          {% for row in student_rows %}
+          <tr class="student-row" data-search="{{ (row.register_number ~ ' ' ~ row.student_name)|lower }}">
+            <td class="row-index">{{ loop.index }}</td>
+            <td style="font-family:monospace;font-weight:700;color:#1a237e;">
+              {{ row.register_number }}
+              <input type="hidden" name="seating_id[]" value="{{ row.seating_id }}">
+              <input type="hidden" name="register_number[]" value="{{ row.register_number }}">
+              <input type="hidden" name="year[]" value="{{ row.year or '' }}">
+              <input type="hidden" name="section[]" value="{{ row.section or '' }}">
+            </td>
+            <td>
+              <div class="fw-bold">{{ row.student_name or '-' }}</div>
+              {% if row.marked %}<div class="text-muted">Already saved as {{ row.status }}</div>{% endif %}
+            </td>
+            <td>{% if row.year %}Year {{ row.year }}{% else %}-{% endif %}</td>
+            <td>{% if row.section %}<span class="badge badge-primary">Section {{ row.section }}</span>{% else %}-{% endif %}</td>
+            <td style="text-align:center;">
+              <label style="display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:700;color:#991b1b;">
+                <input type="checkbox" name="absent_register[]" value="{{ row.register_number }}"
+                       {% if row.status == 'absent' %}checked{% endif %}
+                       onchange="updateCounts()"
+                       style="width:18px;height:18px;">
+                Absent
+              </label>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="position:sticky;bottom:20px;z-index:100;text-align:center;padding:12px;">
+    <button type="submit" class="btn btn-primary btn-lg" style="box-shadow:0 4px 12px rgba(26,35,126,0.3);">
+      Save Absentees
+    </button>
+  </div>
+</form>
+{% else %}
+<div class="empty-state" style="padding:48px 24px;text-align:center;">
+  <div class="icon">🪑</div>
+  <h4>No Students Allotted</h4>
+  <p>This hall does not have registered students attached yet. Add register numbers from Seating Allotment.</p>
+  <a href="{{ url_for('admin.seating_allotment') }}" class="btn btn-primary" style="margin-top:12px;">Go to Seating Allotment</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function visibleRows() {
+  return Array.from(document.querySelectorAll('.student-row')).filter(row => row.style.display !== 'none');
+}
+
+function refreshIndexes() {
+  visibleRows().forEach((row, index) => {
+    row.querySelector('.row-index').textContent = index + 1;
+  });
+}
+
+function updateCounts() {
+  const rows = Array.from(document.querySelectorAll('.student-row'));
+  const absent = rows.filter(row => row.querySelector('input[type="checkbox"]').checked).length;
+  const total = rows.length;
+  document.getElementById('totalCount').textContent = total;
+  document.getElementById('presentCount').textContent = total - absent;
+  document.getElementById('absentCount').textContent = absent;
+}
+
+function clearAbsentees() {
+  document.querySelectorAll('input[name="absent_register[]"]').forEach(input => {
+    input.checked = false;
+  });
+  updateCounts();
+}
+
+function filterRows() {
+  const q = document.getElementById('studentSearch').value.trim().toLowerCase();
+  document.querySelectorAll('.student-row').forEach(row => {
+    row.style.display = row.dataset.search.includes(q) ? '' : 'none';
+  });
+  refreshIndexes();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  refreshIndexes();
+  updateCounts();
+});
+</script>
+{% endblock %}
